@@ -319,7 +319,7 @@ function sun_mcp_optimizer_admin_page(): void
     <div class="wrap sun-opt" data-sun-open="<?php echo esc_attr($open); ?>">
         <div class="sun-opt__top">
             <div>
-                <h1>SUN optimizer</h1>
+                <h1>SUN optimizer <span class="sun-opt__mark"><?php echo esc_html(SUN_MCP_OPTIMIZER_VERSION); ?></span></h1>
                 <p class="sun-opt__lead">Сначала проверка, стоит ли ускорять сайт. Риски снимаются только перед правками. Запись отсюда не запускается.</p>
                 <?php $update = sun_mcp_optimizer_update_status(); ?>
                 <p class="sun-opt__version is-<?php echo esc_attr((string) $update['state']); ?>">Версия <?php echo esc_html((string) $update['version']); ?>. <?php echo esc_html((string) $update['label']); ?></p>

@@ -1,7 +1,7 @@
 === SUN MCP optimizer ===
 Requires at least: 6.9
 Requires PHP: 7.4
-Stable tag: 0.8.7
+Stable tag: 0.8.8
 
 MCP abilities for WordPress speed optimization.
 
@@ -58,3 +58,5 @@ v0.8.5 keeps HTML WebP rewrite with the current image HTML owner. The plugin rew
 v0.8.6 adds opt/plugin-update so the agent can install the next GitHub version without the WordPress plugins screen.
 
 v0.8.7 shows GitHub updates on the WordPress plugins screen. The checker no longer keeps a six-hour cache, and it injects the update even when WordPress skips a fresh plugin check.
+
+v0.8.8 adds a version mark on the SUN optimizer admin screen so an installed update is easy to see.
