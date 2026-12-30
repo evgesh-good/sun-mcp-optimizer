@@ -44,6 +44,7 @@ function sun_mcp_optimizer_local_image_path(string $src): string
     if (strpos($src, '/') === 0) {
         $src = home_url($src);
     }
+    $src = (string) preg_replace('/[?#].*$/', '', $src);
 
     $uploads = wp_get_upload_dir();
     $baseurl = (string) ($uploads['baseurl'] ?? '');
@@ -126,8 +127,36 @@ function sun_mcp_optimizer_local_image_size(string $src): array
     return [];
 }
 
+function sun_mcp_optimizer_foreign_webp_html(): bool
+{
+    $active = (array) get_option('active_plugins', []);
+    if (in_array('wp-optimize/wp-optimize.php', $active, true)) {
+        $wpo_cache = get_option('wpo_cache_config', []);
+        if (!is_array($wpo_cache)) {
+            $wpo_cache = [];
+        }
+        if (!empty($wpo_cache['use_webp_images']) || (string) get_option('wp-optimize-webp_conversion') === '1') {
+            return true;
+        }
+    }
+    foreach ([
+        'ewww-image-optimizer/ewww-image-optimizer.php',
+        'imagify/imagify.php',
+        'shortpixel-image-optimiser/wp-shortpixel.php',
+        'webp-express/webp-express.php',
+    ] as $file) {
+        if (in_array($file, $active, true)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 function sun_mcp_optimizer_maybe_webp_url(string $src): string
 {
+    if (sun_mcp_optimizer_foreign_webp_html()) {
+        return $src;
+    }
     $path = sun_mcp_optimizer_local_image_path($src);
     if ($path === '' || preg_match('/\.webp$/i', $path)) {
         return $src;
@@ -139,7 +168,8 @@ function sun_mcp_optimizer_maybe_webp_url(string $src): string
     if (!is_file($webp)) {
         return $src;
     }
-    return $src . '.webp';
+    $clean = (string) preg_replace('/[?#].*$/', '', $src);
+    return $clean . '.webp';
 }
 
 function sun_mcp_optimizer_filter_html(string $html): string
@@ -165,7 +195,7 @@ function sun_mcp_optimizer_filter_html(string $html): string
             if (preg_match('/\ssrc\s*=\s*[\'"]([^\'"]+)/i', $tag, $sm)) {
                 $src = $sm[1];
             }
-            if (!empty($rules['webp']['enabled']) || !empty($rules['dimensions']['enabled']) || $lcp !== '') {
+            if (!sun_mcp_optimizer_foreign_webp_html() && (!empty($rules['webp']['enabled']) || !empty($rules['dimensions']['enabled']) || $lcp !== '')) {
                 $webp_src = $src !== '' ? sun_mcp_optimizer_maybe_webp_url($src) : '';
                 if ($webp_src !== '' && $webp_src !== $src) {
                     $tag = preg_replace('/\ssrc\s*=\s*([\'"])' . preg_quote($src, '/') . '\1/i', ' src="' . esc_url($webp_src) . '"', $tag, 1);
