@@ -47,4 +47,4 @@ v0.8.0 adds a built-in MCP server at /wp-json/sun-mcp-optimizer/v1/mcp. The site
 
 v0.8.1 removes a duplicate sun_mcp_optimizer_mcp_url() declaration that caused a fatal error on load.
 
-v0.8.2 checks GitHub releases at https://github.com/evgesh-good/sun-mcp-optimizer for updates. The zip checksum is still verified before install.
+v0.8.2 checks https://github.com/evgesh-good/sun-mcp-optimizer for updates. The zip checksum is still verified before install.

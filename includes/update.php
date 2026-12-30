@@ -19,15 +19,6 @@ function sun_mcp_optimizer_update_host(): string
     return is_string($host) ? strtolower($host) : '';
 }
 
-function sun_mcp_optimizer_github_headers(): array
-{
-    return [
-        'Accept' => 'application/vnd.github+json',
-        'User-Agent' => 'SUN-MCP-Optimizer/' . SUN_MCP_OPTIMIZER_VERSION,
-        'X-GitHub-Api-Version' => '2022-11-28',
-    ];
-}
-
 function sun_mcp_optimizer_update_allowed_download(string $download): bool
 {
     $parts = wp_parse_url($download);
@@ -41,8 +32,12 @@ function sun_mcp_optimizer_update_allowed_download(string $download): bool
         return false;
     }
     $repo = sun_mcp_optimizer_github_repo();
+    if ($host === 'raw.githubusercontent.com') {
+        return $path === '/' . $repo . '/main/sun-mcp-optimizer.zip';
+    }
     if ($host === 'github.com') {
-        return strpos($path, '/' . $repo . '/releases/download/') === 0;
+        return $path === '/' . $repo . '/raw/main/sun-mcp-optimizer.zip'
+            || strpos($path, '/' . $repo . '/releases/download/') === 0;
     }
     return false;
 }
@@ -82,23 +77,6 @@ function sun_mcp_optimizer_update_sanitize($data): array
     ];
 }
 
-function sun_mcp_optimizer_github_asset_url(array $release, string $name): string
-{
-    foreach (($release['assets'] ?? []) as $asset) {
-        if (!is_array($asset)) {
-            continue;
-        }
-        if ((string) ($asset['name'] ?? '') !== $name) {
-            continue;
-        }
-        $url = (string) ($asset['browser_download_url'] ?? '');
-        if ($url !== '') {
-            return $url;
-        }
-    }
-    return '';
-}
-
 function sun_mcp_optimizer_update_remote(bool $force = false): array
 {
     if (!$force) {
@@ -113,31 +91,6 @@ function sun_mcp_optimizer_update_remote(bool $force = false): array
 
     $response = wp_remote_get(SUN_MCP_OPTIMIZER_UPDATE_URL, [
         'timeout' => 15,
-        'redirection' => 2,
-        'sslverify' => true,
-        'headers' => sun_mcp_optimizer_github_headers(),
-    ]);
-    if (is_wp_error($response) || (int) wp_remote_retrieve_response_code($response) !== 200) {
-        set_site_transient('sun_mcp_optimizer_update', ['error' => 'unavailable'], 15 * MINUTE_IN_SECONDS);
-        return [];
-    }
-
-    $release = json_decode((string) wp_remote_retrieve_body($response), true);
-    if (!is_array($release)) {
-        set_site_transient('sun_mcp_optimizer_update', ['error' => 'invalid'], 15 * MINUTE_IN_SECONDS);
-        return [];
-    }
-
-    $tag = ltrim((string) ($release['tag_name'] ?? ''), 'vV');
-    $meta_url = sun_mcp_optimizer_github_asset_url($release, 'update.json');
-    $zip_url = sun_mcp_optimizer_github_asset_url($release, 'sun-mcp-optimizer.zip');
-    if ($meta_url === '' || $zip_url === '' || !preg_match('/^\d+\.\d+\.\d+$/', $tag)) {
-        set_site_transient('sun_mcp_optimizer_update', ['error' => 'invalid'], 15 * MINUTE_IN_SECONDS);
-        return [];
-    }
-
-    $meta_response = wp_remote_get($meta_url, [
-        'timeout' => 15,
         'redirection' => 3,
         'sslverify' => true,
         'headers' => [
@@ -145,13 +98,13 @@ function sun_mcp_optimizer_update_remote(bool $force = false): array
             'User-Agent' => 'SUN-MCP-Optimizer/' . SUN_MCP_OPTIMIZER_VERSION,
         ],
     ]);
-    if (is_wp_error($meta_response) || (int) wp_remote_retrieve_response_code($meta_response) !== 200) {
+    if (is_wp_error($response) || (int) wp_remote_retrieve_response_code($response) !== 200) {
         set_site_transient('sun_mcp_optimizer_update', ['error' => 'unavailable'], 15 * MINUTE_IN_SECONDS);
         return [];
     }
 
-    $clean = sun_mcp_optimizer_update_sanitize(json_decode((string) wp_remote_retrieve_body($meta_response), true));
-    if (!$clean || (string) $clean['version'] !== $tag || (string) $clean['download_url'] !== $zip_url) {
+    $clean = sun_mcp_optimizer_update_sanitize(json_decode((string) wp_remote_retrieve_body($response), true));
+    if (!$clean) {
         set_site_transient('sun_mcp_optimizer_update', ['error' => 'invalid'], 15 * MINUTE_IN_SECONDS);
         return [];
     }

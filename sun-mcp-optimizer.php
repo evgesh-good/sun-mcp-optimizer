@@ -19,7 +19,7 @@ define('SUN_MCP_OPTIMIZER_VERSION', '0.8.2');
 define('SUN_MCP_OPTIMIZER_FILE', __FILE__);
 define('SUN_MCP_OPTIMIZER_DIR', plugin_dir_path(__FILE__));
 define('SUN_MCP_OPTIMIZER_UPDATE_URI', 'https://github.com/evgesh-good/sun-mcp-optimizer');
-define('SUN_MCP_OPTIMIZER_UPDATE_URL', 'https://api.github.com/repos/evgesh-good/sun-mcp-optimizer/releases/latest');
+define('SUN_MCP_OPTIMIZER_UPDATE_URL', 'https://raw.githubusercontent.com/evgesh-good/sun-mcp-optimizer/main/update.json');
 
 require_once SUN_MCP_OPTIMIZER_DIR . 'includes/auth.php';
 require_once SUN_MCP_OPTIMIZER_DIR . 'includes/helpers.php';
