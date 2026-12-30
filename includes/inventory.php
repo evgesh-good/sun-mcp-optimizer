@@ -76,6 +76,7 @@ function sun_mcp_optimizer_inventory(): array
 
     return [
         'plugin_version' => SUN_MCP_OPTIMIZER_VERSION,
+        'plugin_update' => sun_mcp_optimizer_update_status(),
         'wordpress' => get_bloginfo('version'),
         'php' => PHP_VERSION,
         'home' => home_url('/'),

@@ -77,14 +77,36 @@ function sun_mcp_optimizer_update_sanitize($data): array
     ];
 }
 
+function sun_mcp_optimizer_force_update_check(): bool
+{
+    if (!empty($_GET['force-check']) || !empty($_REQUEST['force-check'])) {
+        return true;
+    }
+    if (!is_admin()) {
+        return false;
+    }
+    $page = isset($GLOBALS['pagenow']) ? (string) $GLOBALS['pagenow'] : '';
+    return in_array($page, ['plugins.php', 'update-core.php', 'update.php', 'plugin-install.php'], true);
+}
+
 function sun_mcp_optimizer_update_remote(bool $force = false): array
 {
+    static $memo = null;
+    static $memo_force = false;
+    if (is_array($memo) && ($memo_force || !$force)) {
+        return !empty($memo['version']) ? $memo : [];
+    }
+
     if (!$force) {
         $cached = get_site_transient('sun_mcp_optimizer_update');
         if (is_array($cached) && !empty($cached['version'])) {
+            $memo = $cached;
+            $memo_force = false;
             return $cached;
         }
         if (is_array($cached) && !empty($cached['error'])) {
+            $memo = $cached;
+            $memo_force = false;
             return [];
         }
     }
@@ -99,27 +121,78 @@ function sun_mcp_optimizer_update_remote(bool $force = false): array
         ],
     ]);
     if (is_wp_error($response) || (int) wp_remote_retrieve_response_code($response) !== 200) {
-        set_site_transient('sun_mcp_optimizer_update', ['error' => 'unavailable'], 15 * MINUTE_IN_SECONDS);
+        $memo = ['error' => 'unavailable'];
+        $memo_force = $force;
+        set_site_transient('sun_mcp_optimizer_update', $memo, 2 * MINUTE_IN_SECONDS);
         return [];
     }
 
-    $clean = sun_mcp_optimizer_update_sanitize(json_decode((string) wp_remote_retrieve_body($response), true));
+    $body = (string) wp_remote_retrieve_body($response);
+    if (strncmp($body, "\xEF\xBB\xBF", 3) === 0) {
+        $body = substr($body, 3);
+    }
+    $clean = sun_mcp_optimizer_update_sanitize(json_decode($body, true));
     if (!$clean) {
-        set_site_transient('sun_mcp_optimizer_update', ['error' => 'invalid'], 15 * MINUTE_IN_SECONDS);
+        $memo = ['error' => 'invalid'];
+        $memo_force = $force;
+        set_site_transient('sun_mcp_optimizer_update', $memo, 2 * MINUTE_IN_SECONDS);
         return [];
     }
 
-    set_site_transient('sun_mcp_optimizer_update', $clean, 6 * HOUR_IN_SECONDS);
+    $memo = $clean;
+    $memo_force = $force;
+    set_site_transient('sun_mcp_optimizer_update', $clean, 10 * MINUTE_IN_SECONDS);
     return $clean;
 }
 
 function sun_mcp_optimizer_update_available(): array
 {
-    $remote = sun_mcp_optimizer_update_remote(!empty($_GET['force-check']));
+    $remote = sun_mcp_optimizer_update_remote(sun_mcp_optimizer_force_update_check());
     if (!$remote || version_compare((string) $remote['version'], SUN_MCP_OPTIMIZER_VERSION, '<=')) {
         return [];
     }
     return $remote;
+}
+
+function sun_mcp_optimizer_inject_update($transient)
+{
+    if (!is_object($transient)) {
+        $transient = new stdClass();
+    }
+    if (!isset($transient->response) || !is_array($transient->response)) {
+        $transient->response = [];
+    }
+    if (!isset($transient->no_update) || !is_array($transient->no_update)) {
+        $transient->no_update = [];
+    }
+    if (!isset($transient->checked) || !is_array($transient->checked)) {
+        $transient->checked = [];
+    }
+
+    $plugin_file = sun_mcp_optimizer_plugin_basename();
+    $transient->checked[$plugin_file] = SUN_MCP_OPTIMIZER_VERSION;
+    $remote = sun_mcp_optimizer_update_available();
+    if ($remote) {
+        $payload = (object) sun_mcp_optimizer_update_payload($remote);
+        $payload->new_version = (string) $remote['version'];
+        $transient->response[$plugin_file] = $payload;
+        unset($transient->no_update[$plugin_file]);
+    } else {
+        unset($transient->response[$plugin_file]);
+        $transient->no_update[$plugin_file] = (object) [
+            'id' => SUN_MCP_OPTIMIZER_UPDATE_URI,
+            'slug' => 'sun-mcp-optimizer',
+            'plugin' => $plugin_file,
+            'version' => SUN_MCP_OPTIMIZER_VERSION,
+            'new_version' => SUN_MCP_OPTIMIZER_VERSION,
+            'url' => SUN_MCP_OPTIMIZER_UPDATE_URI,
+            'package' => '',
+            'requires' => '6.9',
+            'tested' => '6.9',
+            'requires_php' => '7.4',
+        ];
+    }
+    return $transient;
 }
 
 function sun_mcp_optimizer_update_payload(array $remote): array
@@ -144,53 +217,21 @@ add_filter('update_plugins_github.com', static function ($update, $plugin_data, 
     }
     $remote = sun_mcp_optimizer_update_available();
     if (!$remote) {
-        return [
-            'id' => SUN_MCP_OPTIMIZER_UPDATE_URI,
-            'slug' => 'sun-mcp-optimizer',
-            'plugin' => $plugin_file,
-            'version' => SUN_MCP_OPTIMIZER_VERSION,
-            'url' => SUN_MCP_OPTIMIZER_UPDATE_URI,
-            'package' => '',
-            'requires' => '6.9',
-            'tested' => '6.9',
-            'requires_php' => '7.4',
-            'autoupdate' => true,
-        ];
+        return false;
     }
-    return sun_mcp_optimizer_update_payload($remote);
+    $payload = sun_mcp_optimizer_update_payload($remote);
+    $payload['new_version'] = (string) $remote['version'];
+    return $payload;
 }, 10, 3);
 
-add_filter('pre_set_site_transient_update_plugins', static function ($transient) {
-    if (!is_object($transient)) {
-        return $transient;
-    }
-    $plugin_file = sun_mcp_optimizer_plugin_basename();
-    $remote = sun_mcp_optimizer_update_available();
-    if ($remote) {
-        $transient->response[$plugin_file] = (object) sun_mcp_optimizer_update_payload($remote);
-        unset($transient->no_update[$plugin_file]);
-    } else {
-        unset($transient->response[$plugin_file]);
-        $transient->no_update[$plugin_file] = (object) [
-            'id' => SUN_MCP_OPTIMIZER_UPDATE_URI,
-            'slug' => 'sun-mcp-optimizer',
-            'plugin' => $plugin_file,
-            'version' => SUN_MCP_OPTIMIZER_VERSION,
-            'url' => SUN_MCP_OPTIMIZER_UPDATE_URI,
-            'package' => '',
-            'requires' => '6.9',
-            'tested' => '6.9',
-            'requires_php' => '7.4',
-        ];
-    }
-    return $transient;
-});
+add_filter('pre_set_site_transient_update_plugins', 'sun_mcp_optimizer_inject_update');
+add_filter('site_transient_update_plugins', 'sun_mcp_optimizer_inject_update');
 
 add_filter('plugins_api', static function ($result, $action, $args) {
     if ($action !== 'plugin_information' || empty($args->slug) || $args->slug !== 'sun-mcp-optimizer') {
         return $result;
     }
-    $remote = sun_mcp_optimizer_update_remote();
+    $remote = sun_mcp_optimizer_update_remote(sun_mcp_optimizer_force_update_check());
     if (!$remote) {
         return $result;
     }

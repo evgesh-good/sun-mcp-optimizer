@@ -1,12 +1,12 @@
 {
   "name": "SUN MCP optimizer",
   "slug": "sun-mcp-optimizer",
-  "version": "0.8.6",
+  "version": "0.8.7",
   "download_url": "https://raw.githubusercontent.com/evgesh-good/sun-mcp-optimizer/main/sun-mcp-optimizer.zip",
   "requires": "6.9",
   "tested": "6.9",
   "requires_php": "7.4",
-  "sha256": "ad54ffbe83a34d5bb1af5b5099a14a019380cb1a63897ca2fc750864b40ed25c",
+  "sha256": "8d1eab6ef1f77af952b103508f6cadf20c8d8bc58db2ba575fbf7c50f9f37ab9",
   "homepage": "https://github.com/evgesh-good/sun-mcp-optimizer",
-  "changelog": "Плагин умеет сам поставить следующую версию с GitHub по команде агента."
+  "changelog": "Обновление с GitHub снова появляется в админке WordPress. Кэш проверки больше не держится 6 часов."
 }
