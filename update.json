@@ -6,7 +6,7 @@
   "requires": "6.9",
   "tested": "6.9",
   "requires_php": "7.4",
-  "sha256": "8d1eab6ef1f77af952b103508f6cadf20c8d8bc58db2ba575fbf7c50f9f37ab9",
+  "sha256": "387bdb7edf6a433e610fa42249bc6c302458b439252d91fab43857b5f74cc541",
   "homepage": "https://github.com/evgesh-good/sun-mcp-optimizer",
   "changelog": "Обновление с GitHub снова появляется в админке WordPress. Кэш проверки больше не держится 6 часов."
 }

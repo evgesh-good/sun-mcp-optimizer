@@ -264,7 +264,7 @@ add_filter('upgrader_pre_download', static function ($reply, $package) {
     if ($reply !== false) {
         return $reply;
     }
-    $remote = sun_mcp_optimizer_update_remote();
+    $remote = sun_mcp_optimizer_update_remote(true);
     if (!$remote || (string) $package !== (string) $remote['download_url']) {
         return $reply;
     }
