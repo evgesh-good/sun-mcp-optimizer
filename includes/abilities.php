@@ -438,7 +438,7 @@ add_action('wp_abilities_api_init', static function (): void {
 
     sun_mcp_optimizer_register('opt/images-optimize', [
         'label' => 'Images optimize',
-        'description' => 'Create missing WebP copies. Uses WP-Optimize converter when it owns images. dry_run defaults to true.',
+        'description' => 'Create missing WebP copies with the plugin converter. Does not call other image plugins. dry_run defaults to true.',
         'input_schema' => [
             'type' => 'object',
             'properties' => [

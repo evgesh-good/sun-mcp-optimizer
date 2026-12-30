@@ -1,7 +1,7 @@
 === SUN MCP optimizer ===
 Requires at least: 6.9
 Requires PHP: 7.4
-Stable tag: 0.8.3
+Stable tag: 0.8.4
 
 MCP abilities for WordPress speed optimization.
 
@@ -50,3 +50,5 @@ v0.8.1 removes a duplicate sun_mcp_optimizer_mcp_url() declaration that caused a
 v0.8.2 checks https://github.com/evgesh-good/sun-mcp-optimizer for updates. The zip checksum is still verified before install.
 
 v0.8.3 fixes the MCP ping reply. The handler returned an object where the JSON-RPC helper required an array, so Cursor could not list tools.
+
+v0.8.4 adds the plugin's own image converter. WebP copies are written as filename.webp through Imagick or GD. The plugin no longer calls WP-Optimize WebP helpers. SVG width and height are read from the SVG file when getimagesize() cannot.

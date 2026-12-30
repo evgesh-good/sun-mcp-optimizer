@@ -9,6 +9,7 @@ function sun_mcp_optimizer_frontend_needed(): bool
     return !empty($rules['lcp'])
         || !empty($rules['lazy']['enabled'])
         || !empty($rules['dimensions']['enabled'])
+        || !empty($rules['webp']['enabled'])
         || !empty($rules['dequeue'])
         || !empty($rules['delayed_scripts'])
         || !empty($rules['fonts'])
@@ -34,31 +35,111 @@ function sun_mcp_optimizer_scope_matches(array $rule): bool
     return false;
 }
 
-function sun_mcp_optimizer_local_image_size(string $src): array
+function sun_mcp_optimizer_local_image_path(string $src): string
 {
     $src = html_entity_decode($src);
+    if (strpos($src, '//') === 0) {
+        $src = (is_ssl() ? 'https:' : 'http:') . $src;
+    }
+    if (strpos($src, '/') === 0) {
+        $src = home_url($src);
+    }
+
     $uploads = wp_get_upload_dir();
     $baseurl = (string) ($uploads['baseurl'] ?? '');
     $basedir = (string) ($uploads['basedir'] ?? '');
-    if ($baseurl === '' || strpos($src, $baseurl) !== 0) {
-        $home = home_url('/');
-        if (strpos($src, '/') === 0) {
-            $src = home_url($src);
-        }
-        if (strpos($src, $baseurl) !== 0) {
-            return [];
-        }
+    if ($baseurl !== '' && strpos($src, $baseurl) === 0) {
+        return $basedir . substr($src, strlen($baseurl));
     }
-    $path = $basedir . substr($src, strlen($baseurl));
-    $path = preg_replace('/\.webp$/', '', $path);
-    if (!is_file($path)) {
+
+    $theme_url = get_stylesheet_directory_uri();
+    $theme_dir = get_stylesheet_directory();
+    if ($theme_url !== '' && strpos($src, $theme_url) === 0) {
+        return $theme_dir . substr($src, strlen($theme_url));
+    }
+
+    $parent_url = get_template_directory_uri();
+    $parent_dir = get_template_directory();
+    if ($parent_url !== '' && $parent_url !== $theme_url && strpos($src, $parent_url) === 0) {
+        return $parent_dir . substr($src, strlen($parent_url));
+    }
+
+    return '';
+}
+
+function sun_mcp_optimizer_svg_size(string $path): array
+{
+    $raw = @file_get_contents($path, false, null, 0, 4000);
+    if (!is_string($raw) || $raw === '') {
         return [];
     }
-    $info = @getimagesize($path);
-    if (!$info) {
+    if (!preg_match('/<svg\b[^>]*>/i', $raw, $m)) {
         return [];
     }
-    return [(int) $info[0], (int) $info[1]];
+    $tag = $m[0];
+    $width = 0;
+    $height = 0;
+    if (preg_match('/\bwidth\s*=\s*[\'"]?\s*([0-9]*\.?[0-9]+)/i', $tag, $wm)) {
+        $width = (int) round((float) $wm[1]);
+    }
+    if (preg_match('/\bheight\s*=\s*[\'"]?\s*([0-9]*\.?[0-9]+)/i', $tag, $hm)) {
+        $height = (int) round((float) $hm[1]);
+    }
+    if ($width > 0 && $height > 0) {
+        return [$width, $height];
+    }
+    if (preg_match('/\bviewBox\s*=\s*[\'"]?\s*([0-9.\-]+)\s+([0-9.\-]+)\s+([0-9.]+)\s+([0-9.]+)/i', $tag, $vb)) {
+        $vb_w = (int) round((float) $vb[3]);
+        $vb_h = (int) round((float) $vb[4]);
+        if ($vb_w > 0 && $vb_h > 0) {
+            return [$vb_w, $vb_h];
+        }
+    }
+    return [];
+}
+
+function sun_mcp_optimizer_local_image_size(string $src): array
+{
+    $path = sun_mcp_optimizer_local_image_path($src);
+    if ($path === '') {
+        return [];
+    }
+    $candidates = [$path];
+    if (preg_match('/\.webp$/i', $path)) {
+        $candidates[] = (string) preg_replace('/\.webp$/i', '', $path);
+    }
+    foreach ($candidates as $candidate) {
+        if ($candidate === '' || !is_file($candidate)) {
+            continue;
+        }
+        $info = @getimagesize($candidate);
+        if ($info) {
+            return [(int) $info[0], (int) $info[1]];
+        }
+        if (preg_match('/\.svg$/i', $candidate)) {
+            $svg = sun_mcp_optimizer_svg_size($candidate);
+            if ($svg) {
+                return $svg;
+            }
+        }
+    }
+    return [];
+}
+
+function sun_mcp_optimizer_maybe_webp_url(string $src): string
+{
+    $path = sun_mcp_optimizer_local_image_path($src);
+    if ($path === '' || preg_match('/\.webp$/i', $path)) {
+        return $src;
+    }
+    if (!preg_match('/\.(jpe?g|png)$/i', $path)) {
+        return $src;
+    }
+    $webp = $path . '.webp';
+    if (!is_file($webp)) {
+        return $src;
+    }
+    return $src . '.webp';
 }
 
 function sun_mcp_optimizer_filter_html(string $html): string
@@ -77,12 +158,19 @@ function sun_mcp_optimizer_filter_html(string $html): string
         }
     }
 
-    if (!empty($rules['dimensions']['enabled']) || $lcp !== '' || !empty($rules['lazy']['enabled'])) {
+    if (!empty($rules['dimensions']['enabled']) || $lcp !== '' || !empty($rules['lazy']['enabled']) || !empty($rules['webp']['enabled'])) {
         $html = preg_replace_callback('/<img\b[^>]*>/i', static function ($m) use ($rules, $lcp) {
             $tag = $m[0];
             $src = '';
             if (preg_match('/\ssrc\s*=\s*[\'"]([^\'"]+)/i', $tag, $sm)) {
                 $src = $sm[1];
+            }
+            if (!empty($rules['webp']['enabled']) || !empty($rules['dimensions']['enabled']) || $lcp !== '') {
+                $webp_src = $src !== '' ? sun_mcp_optimizer_maybe_webp_url($src) : '';
+                if ($webp_src !== '' && $webp_src !== $src) {
+                    $tag = preg_replace('/\ssrc\s*=\s*([\'"])' . preg_quote($src, '/') . '\1/i', ' src="' . esc_url($webp_src) . '"', $tag, 1);
+                    $src = $webp_src;
+                }
             }
             $is_lcp = $lcp !== '' && $src !== '' && stripos($src, $lcp) !== false;
             if ($is_lcp) {
@@ -177,22 +265,10 @@ function sun_mcp_optimizer_filter_html(string $html): string
         }
     }
 
-    $html = preg_replace_callback('#url\(([\'"]?)((?:https?:)?//[^\'")]+/wp-content/uploads/[^\'")]+\.(?:jpe?g|png))\1\)#i', static function ($m) {
+    $html = preg_replace_callback('#url\(([\'"]?)((?:https?:)?//[^\'")]+\.(?:jpe?g|png))\1\)#i', static function ($m) {
         $url = $m[2];
-        $abs = $url;
-        if (strpos($url, '//') === 0) {
-            $abs = 'https:' . $url;
-        }
-        $uploads = wp_get_upload_dir();
-        $baseurl = (string) ($uploads['baseurl'] ?? '');
-        $basedir = (string) ($uploads['basedir'] ?? '');
-        $pathurl = preg_replace('#^https?:#', '', $abs);
-        $basecmp = preg_replace('#^https?:#', '', $baseurl);
-        if ($baseurl === '' || strpos($pathurl, $basecmp) !== 0) {
-            return $m[0];
-        }
-        $file = $basedir . substr($pathurl, strlen($basecmp)) . '.webp';
-        if (!is_file($file)) {
+        $path = sun_mcp_optimizer_local_image_path($url);
+        if ($path === '' || !is_file($path . '.webp')) {
             return $m[0];
         }
         return str_replace($url, $url . '.webp', $m[0]);

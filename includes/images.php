@@ -9,11 +9,26 @@ function sun_mcp_optimizer_uploads_dir(): string
     return (string) ($uploads['basedir'] ?? '');
 }
 
+function sun_mcp_optimizer_image_roots(): array
+{
+    $roots = [];
+    $uploads = sun_mcp_optimizer_uploads_dir();
+    if ($uploads !== '' && is_dir($uploads)) {
+        $roots[] = $uploads;
+    }
+    $theme = get_stylesheet_directory();
+    if ($theme !== '' && is_dir($theme)) {
+        $roots[] = $theme;
+    }
+    $parent = get_template_directory();
+    if ($parent !== '' && is_dir($parent) && $parent !== $theme) {
+        $roots[] = $parent;
+    }
+    return $roots;
+}
+
 function sun_mcp_optimizer_webp_path(string $source): string
 {
-    if (class_exists('WPO_WebP_Utils')) {
-        return WPO_WebP_Utils::get_destination_path($source);
-    }
     return $source . '.webp';
 }
 
@@ -23,74 +38,82 @@ function sun_mcp_optimizer_convert_webp(string $source): bool
     if (is_file($dest)) {
         return true;
     }
-    if (class_exists('WPO_WebP_Utils') && WPO_WebP_Utils::can_do_webp_conversion()) {
-        WPO_WebP_Utils::do_webp_conversion($source);
-        if (is_file($dest)) {
-            return true;
-        }
+    if (!is_file($source) || !is_readable($source)) {
+        return false;
     }
+
+    $wrote = false;
     if (class_exists('Imagick')) {
         try {
             $image = new Imagick($source);
             $image->setImageFormat('webp');
             $image->setImageCompressionQuality(75);
-            $ok = $image->writeImage($dest);
+            $wrote = (bool) $image->writeImage($dest);
             $image->clear();
-            return $ok && is_file($dest);
         } catch (Exception $e) {
+            $wrote = false;
+        }
+    }
+
+    if (!$wrote || !is_file($dest)) {
+        if (!function_exists('imagewebp')) {
             return false;
         }
-    }
-    if (!function_exists('imagewebp')) {
-        return false;
-    }
-    $info = @getimagesize($source);
-    if (!$info) {
-        return false;
-    }
-    $mime = $info['mime'] ?? '';
-    if ($mime === 'image/jpeg') {
-        $im = @imagecreatefromjpeg($source);
-    } elseif ($mime === 'image/png') {
-        $im = @imagecreatefrompng($source);
-        if ($im) {
-            imagepalettetotruecolor($im);
-            imagealphablending($im, true);
-            imagesavealpha($im, true);
+        $info = @getimagesize($source);
+        if (!$info) {
+            return false;
         }
-    } else {
+        $mime = $info['mime'] ?? '';
+        $im = null;
+        if ($mime === 'image/jpeg') {
+            $im = @imagecreatefromjpeg($source);
+        } elseif ($mime === 'image/png') {
+            $im = @imagecreatefrompng($source);
+            if ($im) {
+                imagepalettetotruecolor($im);
+                imagealphablending($im, true);
+                imagesavealpha($im, true);
+            }
+        } elseif ($mime === 'image/gif' && function_exists('imagecreatefromgif')) {
+            $im = @imagecreatefromgif($source);
+        }
+        if (!$im) {
+            return false;
+        }
+        $wrote = (bool) imagewebp($im, $dest, 75);
+        imagedestroy($im);
+    }
+
+    if (!$wrote || !is_file($dest)) {
         return false;
     }
-    if (!$im) {
+    if ((int) filesize($dest) >= (int) filesize($source)) {
+        @unlink($dest);
         return false;
     }
-    $ok = imagewebp($im, $dest, 75);
-    imagedestroy($im);
-    return $ok && is_file($dest);
+    return true;
 }
 
 function sun_mcp_optimizer_iter_images(?string $hint = null): Generator
 {
-    $root = sun_mcp_optimizer_uploads_dir();
-    if ($root === '' || !is_dir($root)) {
-        return;
-    }
-    $iterator = new RecursiveIteratorIterator(
-        new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS)
-    );
-    foreach ($iterator as $file) {
-        if (!$file->isFile()) {
-            continue;
+    foreach (sun_mcp_optimizer_image_roots() as $root) {
+        $iterator = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS)
+        );
+        foreach ($iterator as $file) {
+            if (!$file->isFile()) {
+                continue;
+            }
+            $path = $file->getPathname();
+            $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+            if (!in_array($ext, ['jpg', 'jpeg', 'png', 'gif'], true)) {
+                continue;
+            }
+            if ($hint !== null && $hint !== '' && stripos($path, $hint) === false) {
+                continue;
+            }
+            yield $path;
         }
-        $path = $file->getPathname();
-        $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
-        if (!in_array($ext, ['jpg', 'jpeg', 'png', 'gif'], true)) {
-            continue;
-        }
-        if ($hint !== null && $hint !== '' && stripos($path, $hint) === false) {
-            continue;
-        }
-        yield $path;
     }
 }
 
@@ -113,7 +136,7 @@ function sun_mcp_optimizer_images_scan(array $input): array
         $scanned++;
         $size = (int) filesize($path);
         $webp = sun_mcp_optimizer_webp_path($path);
-        $rel = str_replace(sun_mcp_optimizer_uploads_dir(), '', $path);
+        $rel = $path;
         $row = [
             'path' => $path,
             'rel' => $rel,
@@ -156,7 +179,9 @@ function sun_mcp_optimizer_images_scan(array $input): array
     }
 
     return [
-        'owner' => sun_mcp_optimizer_owners()['images'],
+        'owner' => 'SUN MCP optimizer',
+        'engine' => 'sun',
+        'converter' => class_exists('Imagick') ? 'imagick' : (function_exists('imagewebp') ? 'gd' : 'none'),
         'scanned' => $scanned,
         'missing_webp' => $missing,
         'heavy' => $heavy,
@@ -189,11 +214,15 @@ function sun_mcp_optimizer_images_optimize(array $input): array
     if ($dry) {
         return [
             'dry_run' => true,
-            'owner' => sun_mcp_optimizer_owners()['images'],
+            'owner' => 'SUN MCP optimizer',
+            'engine' => 'sun',
             'would_convert' => $targets,
             'count' => count($targets),
         ];
     }
+    $rules = sun_mcp_optimizer_rules();
+    $rules['webp'] = ['enabled' => true];
+    sun_mcp_optimizer_save_rules($rules);
     $done = [];
     $failed = [];
     foreach ($targets as $path) {
@@ -211,6 +240,8 @@ function sun_mcp_optimizer_images_optimize(array $input): array
     }
     return [
         'dry_run' => false,
+        'owner' => 'SUN MCP optimizer',
+        'engine' => 'sun',
         'converted' => $done,
         'failed' => $failed,
     ];
@@ -248,6 +279,7 @@ function sun_mcp_optimizer_images_verify(array $input)
         'url' => $page['url'],
         'status' => $page['status'],
         'hint' => $hint,
+        'engine' => 'sun',
         'original_in_html' => $found_original,
         'webp_in_html' => $found_webp,
         'disk' => $disk_webp,

@@ -186,7 +186,8 @@ function sun_mcp_optimizer_owners(): array
     }
 
     return [
-        'images' => $image_owner !== '' ? $image_owner : 'none',
+        'images' => 'SUN MCP optimizer',
+        'images_html' => $image_owner !== '' ? $image_owner : 'SUN MCP optimizer',
         'html_cache' => $cache_owner !== '' ? $cache_owner : 'none',
         'minify' => $minify_owner !== '' ? $minify_owner : 'none',
         'unused_css' => $unused_owner !== '' ? $unused_owner : 'none',
@@ -194,6 +195,7 @@ function sun_mcp_optimizer_owners(): array
         'theme_compiler' => $theme_compiler !== '' ? $theme_compiler : 'none',
         'notes' => [
             'One owner per task. Do not enable a second HTML cache, WebP HTML rewriter, or unused-CSS engine.',
+            'Image conversion is done by SUN MCP optimizer. Existing WebP HTML rewrite stays with the current HTML owner.',
             'If minify owner is none, minify is free unless the theme compiler must stay exclusive.',
         ],
     ];
