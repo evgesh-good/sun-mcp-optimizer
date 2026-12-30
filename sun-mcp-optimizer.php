@@ -2,7 +2,7 @@
 /**
  * Plugin Name: SUN MCP optimizer
  * Description: MCP abilities for WordPress speed optimization: site scan, PageSpeed snapshot, plugin audit, browser console snapshot, inventory, preflight risks, admin screen, HTTP probe, page check, snapshots, cache rebuild.
- * Version: 0.8.5
+ * Version: 0.8.6
  * Requires at least: 6.9
  * Requires PHP: 7.4
  * Author: SUN
@@ -15,7 +15,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('SUN_MCP_OPTIMIZER_VERSION', '0.8.5');
+define('SUN_MCP_OPTIMIZER_VERSION', '0.8.6');
 define('SUN_MCP_OPTIMIZER_FILE', __FILE__);
 define('SUN_MCP_OPTIMIZER_DIR', plugin_dir_path(__FILE__));
 define('SUN_MCP_OPTIMIZER_UPDATE_URI', 'https://github.com/evgesh-good/sun-mcp-optimizer');

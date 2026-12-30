@@ -69,6 +69,22 @@ add_action('wp_abilities_api_init', static function (): void {
         ],
     ];
 
+    sun_mcp_optimizer_register('opt/plugin-update', [
+        'label' => 'Plugin update',
+        'description' => 'Check GitHub for a newer SUN MCP optimizer and install it. dry_run defaults to true.',
+        'input_schema' => [
+            'type' => 'object',
+            'properties' => [
+                'dry_run' => ['type' => 'boolean', 'default' => true],
+            ],
+        ],
+        'execute_callback' => static function (array $input) {
+            return sun_mcp_optimizer_self_update($input);
+        },
+        'permission_callback' => 'sun_mcp_optimizer_can_write',
+        'meta' => sun_mcp_optimizer_meta(false),
+    ]);
+
     sun_mcp_optimizer_register('opt/inventory', [
         'label' => 'Inventory',
         'description' => 'Return WordPress, theme, plugins, optimizers, cache, WebP and minify state.',

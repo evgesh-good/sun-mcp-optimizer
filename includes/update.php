@@ -257,6 +257,58 @@ add_action('upgrader_process_complete', static function ($upgrader, $options): v
     }
 }, 10, 2);
 
+function sun_mcp_optimizer_self_update(array $input)
+{
+    $dry = sun_mcp_optimizer_dry_run($input);
+    $remote = sun_mcp_optimizer_update_remote(true);
+    $current = SUN_MCP_OPTIMIZER_VERSION;
+    if (!$remote) {
+        return new WP_Error('update_unavailable', 'Канал обновлений не ответил.');
+    }
+    $latest = (string) $remote['version'];
+    $needed = version_compare($latest, $current, '>');
+    if ($dry) {
+        return [
+            'dry_run' => true,
+            'current' => $current,
+            'remote' => $latest,
+            'would_update' => $needed,
+        ];
+    }
+    if (!$needed) {
+        return [
+            'dry_run' => false,
+            'updated' => false,
+            'current' => $current,
+            'remote' => $latest,
+        ];
+    }
+    if (!current_user_can('update_plugins')) {
+        return new WP_Error('forbidden', 'Недостаточно прав для обновления плагина.');
+    }
+    require_once ABSPATH . 'wp-admin/includes/plugin.php';
+    require_once ABSPATH . 'wp-admin/includes/file.php';
+    require_once ABSPATH . 'wp-admin/includes/misc.php';
+    require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+    delete_site_transient('sun_mcp_optimizer_update');
+    wp_update_plugins();
+    $skin = new Automatic_Upgrader_Skin();
+    $upgrader = new Plugin_Upgrader($skin);
+    $result = $upgrader->upgrade(sun_mcp_optimizer_plugin_basename());
+    if (is_wp_error($result)) {
+        return $result;
+    }
+    if ($result !== true) {
+        return new WP_Error('upgrade_failed', 'Обновление плагина не завершилось.');
+    }
+    return [
+        'dry_run' => false,
+        'updated' => true,
+        'from' => $current,
+        'to' => $latest,
+    ];
+}
+
 function sun_mcp_optimizer_update_status(): array
 {
     $remote = sun_mcp_optimizer_update_remote();
