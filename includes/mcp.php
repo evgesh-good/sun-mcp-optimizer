@@ -61,8 +61,11 @@ function sun_mcp_optimizer_mcp_rpc_error($id, int $code, string $message): array
     ];
 }
 
-function sun_mcp_optimizer_mcp_rpc_result($id, array $result): array
+function sun_mcp_optimizer_mcp_rpc_result($id, $result): array
 {
+    if (!is_array($result) && !is_object($result)) {
+        $result = [];
+    }
     return [
         'jsonrpc' => '2.0',
         'id' => $id,

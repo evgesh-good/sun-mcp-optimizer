@@ -1,7 +1,7 @@
 === SUN MCP optimizer ===
 Requires at least: 6.9
 Requires PHP: 7.4
-Stable tag: 0.8.2
+Stable tag: 0.8.3
 
 MCP abilities for WordPress speed optimization.
 
@@ -48,3 +48,5 @@ v0.8.0 adds a built-in MCP server at /wp-json/sun-mcp-optimizer/v1/mcp. The site
 v0.8.1 removes a duplicate sun_mcp_optimizer_mcp_url() declaration that caused a fatal error on load.
 
 v0.8.2 checks https://github.com/evgesh-good/sun-mcp-optimizer for updates. The zip checksum is still verified before install.
+
+v0.8.3 fixes the MCP ping reply. The handler returned an object where the JSON-RPC helper required an array, so Cursor could not list tools.

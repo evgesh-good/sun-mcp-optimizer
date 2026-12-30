@@ -1,12 +1,12 @@
 {
   "name": "SUN MCP optimizer",
   "slug": "sun-mcp-optimizer",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "download_url": "https://raw.githubusercontent.com/evgesh-good/sun-mcp-optimizer/main/sun-mcp-optimizer.zip",
   "requires": "6.9",
   "tested": "6.9",
   "requires_php": "7.4",
-  "sha256": "28baf08e70f7afcd7bb96a9fb1f3e36e8506893bf17089c200b0e399bae158da",
+  "sha256": "9c49e8b41ff3ab367ad565e08c30b7398a4c13f40d4ee91e9e73d788a93e294f",
   "homepage": "https://github.com/evgesh-good/sun-mcp-optimizer",
-  "changelog": "Обновления берутся с GitHub. Перед установкой по-прежнему сверяется контрольная сумма zip."
+  "changelog": "Исправлен ответ MCP ping: из‑за него Cursor не мог получить список команд."
 }
